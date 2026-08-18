@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>hitouta</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Klee+One:wght@400;600&family=Share+Tech+Mono&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/app.css?v=4" />
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+  <header class="mast">
+    <div class="brand">
+      <p class="eyebrow">hitouta</p>
+      <h1>hitouta</h1>
+      <p class="lede">给出一段声音材料，生成日语五十音utau样本</p>
+    </div>
+    <dl class="meters">
+      <div>
+        <dt>F0</dt>
+        <dd id="m-f0">— Hz</dd>
+      </div>
+      <div>
+        <dt>谐波</dt>
+        <dd id="m-harm">—</dd>
+      </div>
+      <div>
+        <dt>引擎</dt>
+        <dd id="m-rev">—</dd>
+      </div>
+      <div>
+        <dt>假名</dt>
+        <dd id="m-count">0</dd>
+      </div>
+    </dl>
+  </header>
+
+  <section class="ribbon" aria-label="声纹">
+    <div class="ribbon-label">
+      <span>VOICEPRINT</span>
+      <span id="ribbon-status">喵？</span>
+    </div>
+    <div class="ribbon-tape" id="tape">
+      <img id="spec" alt="" />
+      <div class="print-head" id="print-head"></div>
+    </div>
+  </section>
+
+  <section class="bench">
+    <form class="drop" id="drop">
+      <input id="file" type="file" accept="audio/*,.wav,.flac,.ogg,.mp3" hidden />
+      <p class="drop-kana">喵？</p>
+      <p class="drop-title" id="file-name">（把喵叫、打击音、或者任何音色拖到这里）</p>
+      <p class="drop-sub">WAV / FLAC / OGG · 持续 0.4–3 秒、音高稳定最好</p>
+    </form>
+
+    <div class="dials">
+      <label class="dial">
+        <span>滑音 ←→ 稳音</span>
+        <input type="range" id="glide" min="0" max="100" value="28" />
+        <small id="glide-read">保留 28% 原滑音</small>
+      </label>
+      <label class="dial">
+        <span>每拍长度</span>
+        <input type="range" id="dur" min="22" max="70" value="44" />
+        <small id="dur-read">0.44 s</small>
+      </label>
+      <div class="actions">
+        <button type="button" class="btn primary" id="bake">调出五十音</button>
+        <button type="button" class="btn ghost" id="demo">用内置电子猫叫</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="chart-wrap">
+    <div class="chart-head">
+      <h2>五十音図</h2>
+      <div class="chart-tools">
+        <button type="button" class="btn tiny" id="play-aiueo" disabled>听 あいうえお</button>
+        <a class="btn tiny" id="zip" href="/api/bank.zip" hidden>下载 UTAU 声库</a>
+      </div>
+    </div>
+    <p class="hint">点格子试听。清辅音来自叫声里的噪声/爆破；浊辅音会叠一层声带。</p>
+    <div class="chart" id="chart"></div>
+    <details class="daku">
+      <summary>浊音 · 半浊音</summary>
+      <div class="chart compact" id="daku"></div>
+    </details>
+  </section>
+
+  <section class="say">
+    <h2>念一句</h2>
+    <div class="say-row">
+      <input id="phrase" type="text" placeholder="あいうえお　或　konnichiha" autocomplete="off" />
+      <button type="button" class="btn primary" id="say" disabled>念</button>
+    </div>
+  </section>
+
+  <footer>
+    <p>代码由cursorAI生成</p>
+  </footer>
+  <audio id="player" hidden></audio>
+  <script src="/app.js?v=5"></script>
+</body>
+</html>

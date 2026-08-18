@@ -1,0 +1,174 @@
+"""Local lab server for HITOKOE."""
+
+from __future__ import annotations
+
+import io
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+from flask import Flask, jsonify, request, send_file, send_from_directory
+
+from engine.analyze import analyze_source, spectrogram_image
+from engine.demo import make_demo_meow
+from engine.formants import VOWELS, vowel_formants
+from engine.kana import ALL_MORA, GOJUON, bake_bank, concat_aiueo, render_phrase
+from engine.synth import ENGINE_REV
+from engine.utau import utau_zip_bytes
+
+ROOT = Path(__file__).resolve().parent
+WEB = ROOT / "web"
+
+app = Flask(__name__, static_folder=str(WEB), static_url_path="")
+
+STATE: dict = {
+    "vp": None,
+    "bank": None,
+    "spec_png": None,
+}
+
+
+def _wav_bytes(wave: np.ndarray, sr: int) -> io.BytesIO:
+    buf = io.BytesIO()
+    sf.write(buf, wave.astype(np.float32), sr, format="WAV")
+    buf.seek(0)
+    return buf
+
+
+def _audio_response(buf: io.BytesIO, mimetype: str, download_name: str | None = None):
+    buf.seek(0)
+    resp = send_file(
+        buf,
+        mimetype=mimetype,
+        download_name=download_name,
+        as_attachment=bool(download_name),
+        max_age=0,
+    )
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    resp.headers["Pragma"] = "no-cache"
+    return resp
+
+
+def _png_bytes(image) -> bytes:
+    buf = io.BytesIO()
+    image.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _vp_info(vp) -> dict:
+    f1, f2, f3 = vowel_formants("a", vp.f0)
+    return {
+        "f0": round(vp.f0, 1),
+        "harmonicity": round(vp.harmonicity, 3),
+        "duration": round(vp.duration, 3),
+        "transients": len(vp.transients),
+        "formants_a": [round(f1), round(f2), round(f3)],
+        "vowels": {k: [round(x) for x in vowel_formants(k, vp.f0)] for k in VOWELS},
+    }
+
+
+def _bake_from_audio(audio: np.ndarray, sr: int, glide: float, duration: float) -> dict:
+    vp = analyze_source(audio, sr)
+    bank = bake_bank(vp, include_dakuten=True, duration=duration, glide=glide)
+    spec = spectrogram_image(vp.audio, vp.sr)
+    STATE["vp"] = vp
+    STATE["bank"] = bank
+    STATE["spec_png"] = _png_bytes(spec)
+    return _vp_info(vp)
+
+
+@app.get("/")
+def index():
+    return send_from_directory(WEB, "index.html")
+
+
+@app.get("/api/chart")
+def chart():
+    rows: dict[str, list] = {}
+    for m in GOJUON:
+        rows.setdefault(m.row, []).append({"kana": m.kana, "romaji": m.romaji, "row": m.row})
+    daku: dict[str, list] = {}
+    for m in ALL_MORA[len(GOJUON) :]:
+        daku.setdefault(m.row, []).append({"kana": m.kana, "romaji": m.romaji, "row": m.row})
+    return jsonify({"gojuon": rows, "dakuten": daku})
+
+
+@app.post("/api/bake")
+def bake():
+    glide = float(request.form.get("glide", 0.28))
+    duration = float(request.form.get("duration", 0.44))
+    use_demo = request.form.get("demo") == "1"
+    if use_demo:
+        audio, sr = make_demo_meow(), 44100
+    else:
+        f = request.files.get("file")
+        if not f:
+            return jsonify({"error": "没有音频"}), 400
+        data = f.read()
+        audio, sr = sf.read(io.BytesIO(data), always_2d=False)
+        audio = np.asarray(audio, dtype=np.float64)
+    info = _bake_from_audio(audio, sr, glide=glide, duration=duration)
+    return jsonify({
+        "ok": True,
+        "voice": info,
+        "count": len(STATE["bank"]),
+        "rev": ENGINE_REV,
+    })
+
+
+@app.get("/api/spectrogram.png")
+def spec_png():
+    if not STATE["spec_png"]:
+        return ("", 404)
+    return send_file(io.BytesIO(STATE["spec_png"]), mimetype="image/png")
+
+
+@app.get("/api/mora/<romaji>.wav")
+def mora_wav(romaji: str):
+    bank = STATE["bank"]
+    vp = STATE["vp"]
+    if not bank or romaji not in bank:
+        return ("", 404)
+    return _audio_response(_wav_bytes(bank[romaji], vp.sr), "audio/wav")
+
+
+@app.get("/api/aiueo.wav")
+def aiueo():
+    bank, vp = STATE["bank"], STATE["vp"]
+    if not bank:
+        return ("", 404)
+    return _audio_response(_wav_bytes(concat_aiueo(bank, vp.sr), vp.sr), "audio/wav")
+
+
+@app.post("/api/say")
+def say():
+    bank, vp = STATE["bank"], STATE["vp"]
+    if not bank:
+        return jsonify({"error": "先调出五十音"}), 400
+    text = (request.json or {}).get("text", "")
+    wave = render_phrase(bank, text, vp.sr)
+    return _audio_response(_wav_bytes(wave, vp.sr), "audio/wav")
+
+
+@app.get("/api/bank.zip")
+def bank_zip():
+    bank, vp = STATE["bank"], STATE["vp"]
+    if not bank:
+        return ("", 404)
+    data = utau_zip_bytes(bank, vp.sr, folder="hitouta")
+    return _audio_response(io.BytesIO(data), "application/zip", download_name="hitouta-utau.zip")
+
+
+@app.after_request
+def _no_store(resp):
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+def main() -> None:
+    print("hitouta  http://127.0.0.1:8787")
+    app.run(host="127.0.0.1", port=8787, debug=False)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,290 @@
+:root {
+  --night: #22182c;
+  --strip: #140e18;
+  --panel: #2f253c;
+  --phosphor: #ff7540;
+  --gold: #d9b56a;
+  --washi: #ead9bc;
+  --ink: #3a2a22;
+  --mint: #6eb8ad;
+  --muted: #9a8ca6;
+  --line: rgba(217, 181, 106, 0.28);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  background: var(--night);
+  color: var(--washi);
+  font-family: "Zen Kaku Gothic New", "Segoe UI", sans-serif;
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+.grain {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  opacity: 0.07;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.mast, .ribbon, .bench, .chart-wrap, .say, footer {
+  position: relative;
+  z-index: 1;
+  width: min(1080px, calc(100% - 32px));
+  margin: 0 auto;
+}
+
+.mast {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 24px;
+  align-items: end;
+  padding: 36px 0 18px;
+}
+.eyebrow {
+  margin: 0;
+  font-family: "Share Tech Mono", monospace;
+  letter-spacing: 0.18em;
+  font-size: 11px;
+  color: var(--gold);
+  text-transform: uppercase;
+}
+h1 {
+  font-family: "Klee One", serif;
+  font-weight: 600;
+  font-size: clamp(48px, 8vw, 84px);
+  line-height: 1;
+  margin: 4px 0 8px;
+  color: var(--phosphor);
+}
+.lede { margin: 0; max-width: 36em; color: var(--muted); }
+.meters {
+  display: flex;
+  gap: 22px;
+  margin: 0;
+}
+.meters div { margin: 0; }
+.meters dt {
+  font-family: "Share Tech Mono", monospace;
+  font-size: 11px;
+  color: var(--gold);
+  letter-spacing: 0.12em;
+}
+.meters dd {
+  margin: 0;
+  font-family: "Share Tech Mono", monospace;
+  font-size: 22px;
+  color: var(--mint);
+}
+
+.ribbon { margin-top: 8px; }
+.ribbon-label {
+  display: flex;
+  justify-content: space-between;
+  font-family: "Share Tech Mono", monospace;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--gold);
+  margin-bottom: 6px;
+}
+.ribbon-tape {
+  position: relative;
+  height: 132px;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 47px,
+      rgba(217, 181, 106, 0.12) 47px 48px
+    ),
+    var(--strip);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.ribbon-tape img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  filter: saturate(1.15) contrast(1.1);
+  transition: opacity 0.4s ease;
+}
+.ribbon-tape img.show { opacity: 1; }
+.print-head {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  left: -8px;
+  background: var(--phosphor);
+  box-shadow: 0 0 18px var(--phosphor);
+  opacity: 0;
+}
+.ribbon.printing .print-head {
+  opacity: 1;
+  animation: print 1.4s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+@keyframes print {
+  from { left: 0; }
+  to { left: calc(100% - 3px); opacity: 0; }
+}
+
+.bench {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 20px;
+  margin-top: 22px;
+}
+.drop {
+  border: 1px dashed rgba(255, 117, 64, 0.45);
+  background: rgba(255, 117, 64, 0.05);
+  min-height: 168px;
+  padding: 22px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.drop:hover, .drop.over {
+  background: rgba(255, 117, 64, 0.1);
+}
+.drop-kana {
+  font-family: "Klee One", serif;
+  font-size: 42px;
+  margin: 0 0 4px;
+  color: var(--phosphor);
+}
+.drop-title { margin: 0; font-weight: 500; }
+.drop-sub { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+
+.dials {
+  background: var(--panel);
+  padding: 18px 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 1px solid var(--line);
+}
+.dial span { display: block; font-size: 13px; color: var(--gold); }
+.dial input[type="range"] { width: 100%; accent-color: var(--phosphor); }
+.dial small { color: var(--muted); font-family: "Share Tech Mono", monospace; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+
+.btn {
+  font-family: "Zen Kaku Gothic New", sans-serif;
+  font-weight: 500;
+  border: 1px solid var(--phosphor);
+  background: transparent;
+  color: var(--washi);
+  padding: 10px 14px;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+.btn.primary { background: var(--phosphor); color: var(--strip); border-color: var(--phosphor); }
+.btn.ghost { border-color: var(--line); }
+.btn.tiny { padding: 6px 10px; font-size: 13px; }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+.chart-wrap { margin-top: 36px; }
+.chart-head, .say-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+h2 {
+  font-family: "Klee One", serif;
+  font-weight: 600;
+  font-size: 28px;
+  margin: 0 0 4px;
+}
+.hint { color: var(--muted); margin: 0 0 14px; font-size: 14px; }
+.chart-tools { display: flex; gap: 8px; }
+
+.chart {
+  display: grid;
+  grid-template-columns: repeat(11, 1fr);
+  gap: 6px;
+}
+.cell {
+  aspect-ratio: 1;
+  background: var(--washi);
+  color: var(--ink);
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font-family: "Klee One", serif;
+  position: relative;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.25);
+}
+.cell:disabled {
+  cursor: default;
+  opacity: 0.38;
+  box-shadow: none;
+}
+.cell .kana { font-size: clamp(18px, 2.4vw, 28px); font-weight: 600; }
+.cell .roma {
+  display: block;
+  font-family: "Share Tech Mono", monospace;
+  font-size: 10px;
+  color: #7a6450;
+}
+.cell.ready::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 6px;
+  height: 3px;
+  background: var(--phosphor);
+}
+.cell:not(:disabled):hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.3);
+}
+.ghost-cell {
+  aspect-ratio: 1;
+  background: transparent;
+}
+
+.daku { margin-top: 18px; }
+.daku summary {
+  cursor: pointer;
+  color: var(--gold);
+  margin-bottom: 10px;
+}
+.chart.compact { grid-template-columns: repeat(10, 1fr); }
+
+.say { margin: 28px auto 12px; }
+.say-row { display: flex; gap: 8px; }
+.say-row input {
+  flex: 1;
+  background: var(--strip);
+  border: 1px solid var(--line);
+  color: var(--washi);
+  padding: 12px 14px;
+  font-size: 16px;
+  font-family: inherit;
+}
+.say-row input:focus { outline: 2px solid var(--gold); }
+
+footer {
+  padding: 20px 0 48px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+@media (max-width: 760px) {
+  .mast, .bench { grid-template-columns: 1fr; }
+  .meters { justify-content: space-between; }
+  .chart { grid-template-columns: repeat(5, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ribbon.printing .print-head { animation: none; }
+}
