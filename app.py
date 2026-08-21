@@ -12,8 +12,9 @@ from flask import Flask, jsonify, request, send_file, send_from_directory
 from engine.analyze import analyze_source, spectrogram_image
 from engine.demo import make_demo_meow
 from engine.formants import VOWELS, vowel_formants
-from engine.kana import ALL_MORA, GOJUON, bake_bank, concat_aiueo, render_phrase
-from engine.synth import ENGINE_REV
+from engine.kana import DAKUTEN, GOJUON, YOUON, bake_bank, concat_aiueo, render_phrase
+from engine.synth import ENGINE_REV, depop
+from engine.edit import pitch_shift
 from engine.utau import utau_zip_bytes
 
 ROOT = Path(__file__).resolve().parent
@@ -21,10 +22,35 @@ WEB = ROOT / "web"
 
 app = Flask(__name__, static_folder=str(WEB), static_url_path="")
 
+
+class _HitoutaPrefix:
+    """Same app at / and /hitouta so 宝塔 can reverse-proxy tools.sthzc.site/hitouta."""
+
+    PREFIX = "/hitouta"
+
+    def __init__(self, wsgi_app):
+        self.wsgi_app = wsgi_app
+
+    def __call__(self, environ, start_response):
+        path = environ.get("PATH_INFO", "") or "/"
+        if path == self.PREFIX:
+            start_response("302 Found", [("Location", self.PREFIX + "/")])
+            return [b""]
+        if path.startswith(self.PREFIX + "/"):
+            environ["PATH_INFO"] = path[len(self.PREFIX) :] or "/"
+            environ["SCRIPT_NAME"] = (environ.get("SCRIPT_NAME") or "").rstrip("/") + self.PREFIX
+        return self.wsgi_app(environ, start_response)
+
+
+app.wsgi_app = _HitoutaPrefix(app.wsgi_app)
+
 STATE: dict = {
     "vp": None,
     "bank": None,
     "spec_png": None,
+    "semitones": 0.0,
+    "mora_pitch": {},
+    "depop": False,
 }
 
 
@@ -67,6 +93,36 @@ def _vp_info(vp) -> dict:
     }
 
 
+def _mora_semitones(romaji: str) -> float:
+    global_st = float(STATE.get("semitones") or 0.0)
+    extra = float((STATE.get("mora_pitch") or {}).get(romaji, 0.0))
+    return global_st + extra
+
+
+def _pitched(wave: np.ndarray, romaji: str | None = None) -> np.ndarray:
+    if romaji is None:
+        return pitch_shift(wave, float(STATE.get("semitones") or 0.0))
+    return pitch_shift(wave, _mora_semitones(romaji))
+
+
+def _pitched_bank() -> dict:
+    bank = STATE["bank"] or {}
+    return {k: pitch_shift(v, _mora_semitones(k)) for k, v in bank.items()}
+
+
+def _maybe_depop(wave: np.ndarray, sr: int, enabled: bool | None = None) -> np.ndarray:
+    if enabled is None:
+        enabled = bool(STATE.get("depop"))
+    if not enabled:
+        return wave
+    return depop(wave, sr)
+
+
+def _ready_bank(enabled: bool | None = None) -> dict:
+    sr = STATE["vp"].sr
+    return {k: _maybe_depop(v, sr, enabled) for k, v in _pitched_bank().items()}
+
+
 def _bake_from_audio(audio: np.ndarray, sr: int, glide: float, duration: float) -> dict:
     vp = analyze_source(audio, sr)
     bank = bake_bank(vp, include_dakuten=True, duration=duration, glide=glide)
@@ -88,9 +144,10 @@ def chart():
     for m in GOJUON:
         rows.setdefault(m.row, []).append({"kana": m.kana, "romaji": m.romaji, "row": m.row})
     daku: dict[str, list] = {}
-    for m in ALL_MORA[len(GOJUON) :]:
+    for m in DAKUTEN:
         daku.setdefault(m.row, []).append({"kana": m.kana, "romaji": m.romaji, "row": m.row})
-    return jsonify({"gojuon": rows, "dakuten": daku})
+    youon = [{"kana": m.kana, "romaji": m.romaji, "row": m.row} for m in YOUON]
+    return jsonify({"gojuon": rows, "dakuten": daku, "youon": youon})
 
 
 @app.post("/api/bake")
@@ -108,6 +165,8 @@ def bake():
         audio, sr = sf.read(io.BytesIO(data), always_2d=False)
         audio = np.asarray(audio, dtype=np.float64)
     info = _bake_from_audio(audio, sr, glide=glide, duration=duration)
+    STATE["semitones"] = float(request.form.get("semitones", 0.0))
+    STATE["mora_pitch"] = {}
     return jsonify({
         "ok": True,
         "voice": info,
@@ -129,7 +188,14 @@ def mora_wav(romaji: str):
     vp = STATE["vp"]
     if not bank or romaji not in bank:
         return ("", 404)
-    return _audio_response(_wav_bytes(bank[romaji], vp.sr), "audio/wav")
+    extra = request.args.get("st")
+    if extra is not None:
+        wave = pitch_shift(bank[romaji], float(extra))
+    else:
+        wave = _pitched(bank[romaji], romaji)
+    flag = request.args.get("depop")
+    on = flag == "1" if flag is not None else None
+    return _audio_response(_wav_bytes(_maybe_depop(wave, vp.sr, on), vp.sr), "audio/wav")
 
 
 @app.get("/api/aiueo.wav")
@@ -137,7 +203,9 @@ def aiueo():
     bank, vp = STATE["bank"], STATE["vp"]
     if not bank:
         return ("", 404)
-    return _audio_response(_wav_bytes(concat_aiueo(bank, vp.sr), vp.sr), "audio/wav")
+    flag = request.args.get("depop")
+    on = flag == "1" if flag is not None else None
+    return _audio_response(_wav_bytes(concat_aiueo(_ready_bank(on), vp.sr), vp.sr), "audio/wav")
 
 
 @app.post("/api/say")
@@ -145,8 +213,10 @@ def say():
     bank, vp = STATE["bank"], STATE["vp"]
     if not bank:
         return jsonify({"error": "先调出五十音"}), 400
-    text = (request.json or {}).get("text", "")
-    wave = render_phrase(bank, text, vp.sr)
+    payload = request.json or {}
+    text = payload.get("text", "")
+    on = payload["depop"] if "depop" in payload else None
+    wave = render_phrase(_ready_bank(on), text, vp.sr)
     return _audio_response(_wav_bytes(wave, vp.sr), "audio/wav")
 
 
@@ -155,8 +225,22 @@ def bank_zip():
     bank, vp = STATE["bank"], STATE["vp"]
     if not bank:
         return ("", 404)
-    data = utau_zip_bytes(bank, vp.sr, folder="hitouta")
+    data = utau_zip_bytes(_ready_bank(), vp.sr, folder="hitouta")
     return _audio_response(io.BytesIO(data), "application/zip", download_name="hitouta-utau.zip")
+
+
+@app.post("/api/tune")
+def tune():
+    data = request.json or {}
+    if "semitones" in data:
+        STATE["semitones"] = float(data["semitones"])
+    romaji = data.get("romaji")
+    if romaji:
+        mp = STATE.setdefault("mora_pitch", {})
+        mp[str(romaji)] = float(data.get("mora_semitones", 0.0))
+    if "depop" in data:
+        STATE["depop"] = bool(data["depop"])
+    return jsonify({"ok": True, "semitones": STATE["semitones"], "mora_pitch": STATE.get("mora_pitch") or {}, "depop": STATE["depop"]})
 
 
 @app.after_request

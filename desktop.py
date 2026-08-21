@@ -8,6 +8,7 @@ import tempfile
 import threading
 import tkinter as tk
 from ctypes import wintypes
+from dataclasses import replace
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -18,8 +19,8 @@ from PIL import ImageTk
 from engine.analyze import analyze_source, spectrogram_image
 from engine.demo import make_demo_meow
 from engine.edit import PURE_VOWELS, MoraEdit, apply_edit, resample_to, to_mono
-from engine.kana import ALL_MORA, DAKUTEN, GOJUON, Mora, bake_bank
-from engine.synth import ENGINE_REV
+from engine.kana import ALL_MORA, DAKUTEN, GOJUON, YOUON, Mora, bake_bank
+from engine.synth import ENGINE_REV, depop
 from engine.utau import write_utau_dir
 
 NIGHT = "#22182c"
@@ -209,8 +210,75 @@ class HitokoeApp(tk.Tk):
         inner.pack(fill="both", expand=True, padx=12, pady=10)
         self.glide_var = tk.DoubleVar(value=0.28)
         self.dur_var = tk.DoubleVar(value=0.44)
+        self.global_pitch_var = tk.DoubleVar(value=0.0)
         self._slider(inner, "滑音 ←→ 稳音", self.glide_var, 0.0, 1.0, self._sync_dials, fmt=lambda v: f"保留 {v*100:.0f}% 原滑音")
         self._slider(inner, "每拍长度", self.dur_var, 0.22, 0.70, self._sync_dials, fmt=lambda v: f"{v:.2f} s")
+        self._slider(
+            inner,
+            "整库降调 ←→ 升调",
+            self.global_pitch_var,
+            -12.0,
+            12.0,
+            self._on_global_pitch,
+            fmt=lambda v: "不升不降" if abs(v) < 0.05 else (f"降 {-v:.1f} 半音" if v < 0 else f"升 {v:.1f} 半音"),
+        )
+        self.depop_var = tk.BooleanVar(value=False)
+        depop_row = tk.Frame(inner, bg=PANEL)
+        depop_row.pack(fill="x", pady=(8, 0))
+        tk.Label(depop_row, text="去掉爆音", bg=PANEL, fg=GOLD, font=("Yu Gothic UI", 9)).pack(anchor="w")
+        tk.Checkbutton(
+            depop_row,
+            text="开（关=原样，开=试听/导出时再处理，不改已生成的底）",
+            variable=self.depop_var,
+            command=self._on_global_pitch,
+            bg=PANEL,
+            fg=WASHI,
+            selectcolor=STRIP,
+            activebackground=PANEL,
+            activeforeground=WASHI,
+            font=("Yu Gothic UI", 9),
+        ).pack(anchor="w")
+        self.depop_help_on = False
+        self.depop_help = tk.Label(
+            depop_row,
+            text=(
+                "爆音不是日语か/た本身的送气，而是波形里突然的尖刺，听起来像「啪」「咔」一下。\n"
+                "来源：辅音接到元音时接口没对齐；合成清辅音时加的短点击；"
+                "素材开头的打击被套到每个音上；峰值拉齐时把那一下放大。\n"
+                "打开后只在试听和导出时压这些尖刺，不洗底噪。"
+            ),
+            bg="#261c30",
+            fg=WASHI,
+            font=("Yu Gothic UI", 8),
+            wraplength=280,
+            justify="left",
+            padx=8,
+            pady=8,
+        )
+
+        def _toggle_depop_help() -> None:
+            self.depop_help_on = not self.depop_help_on
+            if self.depop_help_on:
+                self.depop_help.pack(fill="x", pady=(6, 0))
+                help_btn.config(text="收起：爆音是什么、从哪来")
+            else:
+                self.depop_help.pack_forget()
+                help_btn.config(text="展开：爆音是什么、从哪来")
+
+        help_btn = tk.Button(
+            depop_row,
+            text="展开：爆音是什么、从哪来",
+            command=_toggle_depop_help,
+            bg=PANEL,
+            fg=GOLD,
+            activebackground=PANEL,
+            activeforeground=PHOSPHOR,
+            relief="flat",
+            font=("Yu Gothic UI", 8),
+            cursor="hand2",
+            anchor="w",
+        )
+        help_btn.pack(fill="x", pady=(4, 0))
         acts = tk.Frame(inner, bg=PANEL)
         acts.pack(fill="x", pady=(8, 0))
         ttk.Button(acts, text="调出五十音", style="Accent.TButton", command=self.bake_from_drop).pack(side="left", padx=3)
@@ -254,6 +322,14 @@ class HitokoeApp(tk.Tk):
             btn.grid(row=i // 10, column=i % 10, padx=2, pady=2, sticky="nsew")
             daku.columnconfigure(i % 10, weight=1)
             self.kana_btns[mora.romaji] = btn
+        tk.Label(left, text="拗音  ·  しゃ きゃ ちゃ", bg=NIGHT, fg=GOLD, font=("Yu Gothic UI", 10)).pack(anchor="w", pady=(10, 4))
+        youon = tk.Frame(left, bg=NIGHT)
+        youon.pack(fill="x")
+        for i, mora in enumerate(YOUON):
+            btn = self._kana_button(youon, mora, big=False)
+            btn.grid(row=i // 9, column=i % 9, padx=2, pady=2, sticky="nsew")
+            youon.columnconfigure(i % 9, weight=1)
+            self.kana_btns[mora.romaji] = btn
 
         right_sc = VScroll(body, PANEL, highlightbackground=GOLD, highlightthickness=1)
         right_sc.grid(row=0, column=1, sticky="nsew")
@@ -282,7 +358,7 @@ class HitokoeApp(tk.Tk):
         self.trans_ms_var = tk.DoubleVar(value=18.0)
         self._slider(sliders, "剪裁起点", self.start_var, 0.0, 0.9, self._on_slider)
         self._slider(sliders, "剪裁终点", self.end_var, 0.1, 1.0, self._on_slider)
-        self._slider(sliders, "音高（半音）", self.pitch_var, -12.0, 12.0, self._on_slider, fmt=lambda v: f"{v:+.1f} st")
+        self._slider(sliders, "这个音 · 降调 ←→ 升调", self.pitch_var, -12.0, 12.0, self._on_slider, fmt=lambda v: f"{v:+.1f} st")
 
         self.onset_holder = tk.Frame(right, bg=PANEL)
         self.onset_holder.pack(fill="x", padx=14, pady=(10, 4))
@@ -334,6 +410,23 @@ class HitokoeApp(tk.Tk):
             )
             btn.grid(row=i // 10, column=i % 10, padx=1, pady=1, sticky="nsew")
             daku_pick.columnconfigure(i % 10, weight=1)
+            self.donor_btns[mora.romaji] = btn
+        youon_pick = tk.Frame(self.onset_box, bg="#261c30")
+        youon_pick.pack(fill="x", padx=8, pady=(0, 6))
+        for i, mora in enumerate(YOUON):
+            btn = tk.Button(
+                youon_pick,
+                text=mora.kana,
+                font=("Yu Mincho", 9, "bold"),
+                bg=WASHI,
+                fg=INK,
+                activebackground=PHOSPHOR,
+                relief="flat",
+                width=2,
+                command=lambda m=mora: self.set_donor(m),
+            )
+            btn.grid(row=i // 9, column=i % 9, padx=1, pady=1, sticky="nsew")
+            youon_pick.columnconfigure(i % 9, weight=1)
             self.donor_btns[mora.romaji] = btn
         onset_sl = tk.Frame(self.onset_box, bg="#261c30")
         onset_sl.pack(fill="x", padx=10, pady=(0, 4))
@@ -400,6 +493,13 @@ class HitokoeApp(tk.Tk):
 
     def _sync_dials(self) -> None:
         pass
+
+    def _on_global_pitch(self) -> None:
+        if self.selected:
+            self._on_slider()
+
+    def _edit_with_global(self, edit: MoraEdit) -> MoraEdit:
+        return replace(edit, semitones=edit.semitones + float(self.global_pitch_var.get()))
 
     def _show_onset(self, on: bool) -> None:
         if on:
@@ -588,7 +688,10 @@ class HitokoeApp(tk.Tk):
             return None
         src = self.originals[self.selected.romaji]
         edit = self._current_edit()
-        return apply_edit(src, edit, sr=self.sr, overlay=self._overlay_wave(edit))
+        out = apply_edit(src, self._edit_with_global(edit), sr=self.sr, overlay=self._overlay_wave(edit))
+        if self.depop_var.get():
+            out = depop(out, self.sr)
+        return out
 
     def _draw_wave(self) -> None:
         cv = self.wave_canvas
@@ -626,13 +729,14 @@ class HitokoeApp(tk.Tk):
             return
         src = self.originals[self.selected.romaji]
         edit = self._current_edit()
-        out = apply_edit(src, edit, sr=self.sr, overlay=self._overlay_wave(edit))
+        out = apply_edit(src, self._edit_with_global(edit), sr=self.sr, overlay=self._overlay_wave(edit))
         extra = ""
         if edit.overlay_romaji:
             donor = next((m.kana for m in ALL_MORA if m.romaji == edit.overlay_romaji), edit.overlay_romaji)
             extra = f" · 辅音来自 {donor} {edit.cons_ms:.0f} ms · 过渡 {edit.trans_ms:.0f} ms"
+        g = float(self.global_pitch_var.get())
         self.meta.config(
-            text=f"原长 {len(src)/self.sr*1000:.0f} ms → 现在 {len(out)/self.sr*1000:.0f} ms · 音高 {edit.semitones:+.1f} st{extra}"
+            text=f"原长 {len(src)/self.sr*1000:.0f} ms → 现在 {len(out)/self.sr*1000:.0f} ms · 这个音 {edit.semitones:+.1f} st · 整库 {g:+.1f} st{extra}"
         )
 
     def _overlay_wave(self, edit: MoraEdit) -> np.ndarray | None:
@@ -711,12 +815,16 @@ class HitokoeApp(tk.Tk):
             src = self.originals.get(mora.romaji)
             if src is None:
                 continue
-            bank[mora.romaji] = apply_edit(
+            edit = self.edits.get(mora.romaji, MoraEdit())
+            wave = apply_edit(
                 src,
-                self.edits.get(mora.romaji, MoraEdit()),
+                self._edit_with_global(edit),
                 sr=self.sr,
-                overlay=self._overlay_wave(self.edits.get(mora.romaji, MoraEdit())),
+                overlay=self._overlay_wave(edit),
             )
+            if self.depop_var.get():
+                wave = depop(wave, self.sr)
+            bank[mora.romaji] = wave
         out = Path(folder) / "hitouta"
         write_utau_dir(out, bank, self.sr)
         self._set_status(f"已导出 {out}")

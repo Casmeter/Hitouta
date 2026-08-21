@@ -170,6 +170,21 @@ h1 {
 .dial span { display: block; font-size: 13px; color: var(--gold); }
 .dial input[type="range"] { width: 100%; accent-color: var(--phosphor); }
 .dial small { color: var(--muted); font-family: "Share Tech Mono", monospace; }
+.toggle-row { display: flex; gap: 8px; margin: 6px 0 2px; }
+.explain {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.explain summary {
+  cursor: pointer;
+  color: var(--gold);
+  list-style: none;
+}
+.explain summary::-webkit-details-marker { display: none; }
+.explain summary::before { content: "▸ "; }
+.explain[open] summary::before { content: "▾ "; }
+.explain p { margin: 8px 0 0; line-height: 1.5; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 
 .btn {
@@ -247,6 +262,28 @@ h2 {
   transform: translate(-1px, -1px);
   box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.3);
 }
+.cell.picked {
+  outline: 2px solid var(--phosphor);
+  outline-offset: 1px;
+}
+.cell.tuned::after {
+  background: var(--mint);
+}
+
+.mora-edit {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 8px;
+}
+.mora-edit[hidden] { display: none; }
+.mora-edit-name {
+  margin: 0;
+  font-family: "Klee One", serif;
+  color: var(--gold);
+}
 .ghost-cell {
   aspect-ratio: 1;
   background: transparent;
@@ -259,6 +296,7 @@ h2 {
   margin-bottom: 10px;
 }
 .chart.compact { grid-template-columns: repeat(10, 1fr); }
+.chart.youon-grid { grid-template-columns: repeat(9, 1fr); }
 
 .say { margin: 28px auto 12px; }
 .say-row { display: flex; gap: 8px; }
@@ -283,6 +321,7 @@ footer {
   .mast, .bench { grid-template-columns: 1fr; }
   .meters { justify-content: space-between; }
   .chart { grid-template-columns: repeat(5, 1fr); }
+  .chart.youon-grid { grid-template-columns: repeat(3, 1fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {

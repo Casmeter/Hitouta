@@ -39,19 +39,63 @@ def crop(wave: np.ndarray, start: float, end: float) -> np.ndarray:
     return wave[a:b].copy()
 
 
+def _pv_stretch(wave: np.ndarray, stretch: float, n_fft: int = 2048, hop_a: int = 512) -> np.ndarray:
+    """stretch > 1 makes it longer; pitch stays."""
+    x = np.asarray(wave, dtype=np.float64)
+    if stretch <= 0.0 or abs(stretch - 1.0) < 0.002:
+        return x.copy()
+    n = len(x)
+    n_fft = min(n_fft, 1 << int(np.floor(np.log2(max(n, 64)))))
+    n_fft = int(max(256, n_fft))
+    hop_a = min(hop_a, n_fft // 4)
+    hop_s = max(1, int(round(hop_a * stretch)))
+    window = np.hanning(n_fft)
+    pad = n_fft
+    xp = np.pad(x, (pad, pad))
+    n_frames = max(2, 1 + (len(xp) - n_fft) // hop_a)
+    bins = n_fft // 2 + 1
+    omega = hop_a * 2.0 * np.pi * np.arange(bins) / n_fft
+    ph_prev = np.zeros(bins)
+    ph_acc = np.zeros(bins)
+    y = np.zeros(n_frames * hop_s + n_fft + 16)
+    dest = 0
+    first = True
+    for i in range(n_frames):
+        a = i * hop_a
+        frame = xp[a : a + n_fft] * window
+        spec = np.fft.rfft(frame, n=n_fft)
+        mag = np.abs(spec)
+        ph = np.angle(spec)
+        if first:
+            ph_acc = ph.copy()
+            ph_prev = ph.copy()
+            first = False
+        else:
+            delta = ph - ph_prev - omega
+            delta = (delta + np.pi) % (2.0 * np.pi) - np.pi
+            ph_prev = ph
+            ph_acc = ph_acc + (omega + delta) * (hop_s / float(hop_a))
+        rec = np.fft.irfft(mag * np.exp(1j * ph_acc), n=n_fft).real
+        y[dest : dest + n_fft] += rec * window
+        dest += hop_s
+    expected = max(32, int(round(n * stretch)))
+    start = int(round(pad * hop_s / float(hop_a)))
+    out = y[start : start + expected]
+    if len(out) < 32:
+        return time_scale(x, expected)
+    src_peak = float(np.max(np.abs(x))) + 1e-12
+    out_peak = float(np.max(np.abs(out))) + 1e-12
+    return out / out_peak * src_peak
+
+
 def pitch_shift(wave: np.ndarray, semitones: float, keep_length: bool = True) -> np.ndarray:
     if abs(semitones) < 0.05 or len(wave) < 32:
         return wave.copy()
     factor = float(2 ** (semitones / 12.0))
-    n_mid = max(32, int(round(len(wave) / factor)))
-    x_old = np.linspace(0.0, 1.0, len(wave), endpoint=False)
-    x_mid = np.linspace(0.0, 1.0, n_mid, endpoint=False)
-    shifted = np.interp(x_mid, x_old, wave)
     if not keep_length:
-        return shifted
-    x_new = np.linspace(0.0, 1.0, len(wave), endpoint=False)
-    x_src = np.linspace(0.0, 1.0, len(shifted), endpoint=False)
-    return np.interp(x_new, x_src, shifted)
+        return time_scale(wave, max(32, int(round(len(wave) / factor))))
+    stretched = _pv_stretch(wave, factor)
+    return time_scale(stretched, len(wave))
 
 
 def time_scale(wave: np.ndarray, n_out: int) -> np.ndarray:

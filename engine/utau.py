@@ -24,7 +24,10 @@ def consonant_onset_ms(mora: Mora, sr: int) -> float:
     cons_n = max(8, int(spec["dur"] * sr))
     gap_n = int(spec["gap"] * sr)
     overlap_n = min(cons_n + gap_n, int(0.008 * sr))
-    return 1000.0 * (cons_n + gap_n - overlap_n) / sr
+    extra = 0.0
+    if mora.palatal and mora.cons not in {"sh", "ch", "j"}:
+        extra = 28.0
+    return 1000.0 * (cons_n + gap_n - overlap_n) / sr + extra
 
 
 def oto_values(mora: Mora, n_samples: int, sr: int) -> tuple[float, float, float, float, float]:

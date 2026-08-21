@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Klee+One:wght@400;600&family=Share+Tech+Mono&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/app.css?v=4" />
+  <link rel="stylesheet" href="app.css?v=13" />
 </head>
 <body>
   <div class="grain" aria-hidden="true"></div>
@@ -67,6 +67,25 @@
         <input type="range" id="dur" min="22" max="70" value="44" />
         <small id="dur-read">0.44 s</small>
       </label>
+      <label class="dial">
+        <span>整库移调（升 key / 降 key）</span>
+        <input type="range" id="pitch" min="-12" max="12" step="1" value="0" />
+        <small id="pitch-read">C 调 · 不移</small>
+      </label>
+      <div class="dial">
+        <span>去掉爆音</span>
+        <div class="toggle-row">
+          <button type="button" class="btn tiny primary" id="depop-off">关</button>
+          <button type="button" class="btn tiny" id="depop-on">开</button>
+        </div>
+        <small id="depop-read">关 · 生成后可随时开关</small>
+        <details class="explain">
+          <summary>爆音是什么、从哪来</summary>
+          <p>这里的爆音不是日语か/た本身的送气，而是波形里突然冒出来的尖刺，听起来像「啪」或「咔」一下，把整段音盖住。</p>
+          <p>常见来源：辅音接到元音时接口没对齐；合成清辅音时加的短点击；你素材开头那一下打击被套到每个音上；峰值拉齐时把那一下放大。</p>
+          <p>打开后只在试听和导出时压这些尖刺，不洗底噪，也不改已经生成的底。随时可关回去对比。</p>
+        </details>
+      </div>
       <div class="actions">
         <button type="button" class="btn primary" id="bake">调出五十音</button>
         <button type="button" class="btn ghost" id="demo">用内置电子猫叫</button>
@@ -79,21 +98,37 @@
       <h2>五十音図</h2>
       <div class="chart-tools">
         <button type="button" class="btn tiny" id="play-aiueo" disabled>听 あいうえお</button>
-        <a class="btn tiny" id="zip" href="/api/bank.zip" hidden>下载 UTAU 声库</a>
+        <a class="btn tiny" id="zip" href="api/bank.zip" hidden>下载 UTAU 声库</a>
       </div>
     </div>
-    <p class="hint">点格子试听。清辅音来自叫声里的噪声/爆破；浊辅音会叠一层声带。</p>
+    <p class="hint">点格子试听。右边移调是整库升/降 key（±12 半音最明显）。拗音在五十音下面，点开「拗音」。</p>
     <div class="chart" id="chart"></div>
+    <div class="mora-edit" id="mora-edit" hidden>
+      <p class="mora-edit-name" id="mora-edit-name">点一个假名，单独调这个音</p>
+      <label class="dial">
+        <span>这个音再移调</span>
+        <input type="range" id="mora-pitch" min="-12" max="12" step="1" value="0" />
+        <small id="mora-pitch-read">不升不降</small>
+      </label>
+      <div class="actions">
+        <button type="button" class="btn tiny" id="mora-preview">试听</button>
+        <button type="button" class="btn tiny primary" id="mora-apply">应用这个音</button>
+      </div>
+    </div>
     <details class="daku">
       <summary>浊音 · 半浊音</summary>
       <div class="chart compact" id="daku"></div>
+    </details>
+    <details class="daku" open>
+      <summary>拗音 · しゃ きゃ ちゃ</summary>
+      <div class="chart youon-grid" id="youon"></div>
     </details>
   </section>
 
   <section class="say">
     <h2>念一句</h2>
     <div class="say-row">
-      <input id="phrase" type="text" placeholder="あいうえお　或　konnichiha" autocomplete="off" />
+      <input id="phrase" type="text" placeholder="しゃしん　或　kya kyu kyo" autocomplete="off" />
       <button type="button" class="btn primary" id="say" disabled>念</button>
     </div>
   </section>
@@ -102,6 +137,6 @@
     <p>代码由cursorAI生成</p>
   </footer>
   <audio id="player" hidden></audio>
-  <script src="/app.js?v=5"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>

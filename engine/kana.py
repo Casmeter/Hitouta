@@ -17,6 +17,7 @@ class Mora:
     cons: str | None
     vowel: str  # a i u e o | n
     row: str
+    palatal: bool = False  # 拗音 しゃ/きゃ…
 
 
 # Traditional chart order. を is realized as [o]; ん is the nasal mora.
@@ -95,7 +96,44 @@ DAKUTEN: list[Mora] = [
     Mora("ぽ", "po", "p", "o", "ぱ"),
 ]
 
-ALL_MORA = GOJUON + DAKUTEN
+# 拗音: same consonant recipes + palatal glide into あ/う/お
+YOUON: list[Mora] = [
+    Mora("きゃ", "kya", "k", "a", "きゃ", True),
+    Mora("きゅ", "kyu", "k", "u", "きゃ", True),
+    Mora("きょ", "kyo", "k", "o", "きゃ", True),
+    Mora("しゃ", "sha", "sh", "a", "しゃ", True),
+    Mora("しゅ", "shu", "sh", "u", "しゃ", True),
+    Mora("しょ", "sho", "sh", "o", "しゃ", True),
+    Mora("ちゃ", "cha", "ch", "a", "ちゃ", True),
+    Mora("ちゅ", "chu", "ch", "u", "ちゃ", True),
+    Mora("ちょ", "cho", "ch", "o", "ちゃ", True),
+    Mora("にゃ", "nya", "n", "a", "にゃ", True),
+    Mora("にゅ", "nyu", "n", "u", "にゃ", True),
+    Mora("にょ", "nyo", "n", "o", "にゃ", True),
+    Mora("ひゃ", "hya", "h", "a", "ひゃ", True),
+    Mora("ひゅ", "hyu", "h", "u", "ひゃ", True),
+    Mora("ひょ", "hyo", "h", "o", "ひゃ", True),
+    Mora("みゃ", "mya", "m", "a", "みゃ", True),
+    Mora("みゅ", "myu", "m", "u", "みゃ", True),
+    Mora("みょ", "myo", "m", "o", "みゃ", True),
+    Mora("りゃ", "rya", "r", "a", "りゃ", True),
+    Mora("りゅ", "ryu", "r", "u", "りゃ", True),
+    Mora("りょ", "ryo", "r", "o", "りゃ", True),
+    Mora("ぎゃ", "gya", "g", "a", "ぎゃ", True),
+    Mora("ぎゅ", "gyu", "g", "u", "ぎゃ", True),
+    Mora("ぎょ", "gyo", "g", "o", "ぎゃ", True),
+    Mora("じゃ", "ja", "j", "a", "じゃ", True),
+    Mora("じゅ", "ju", "j", "u", "じゃ", True),
+    Mora("じょ", "jo", "j", "o", "じゃ", True),
+    Mora("びゃ", "bya", "b", "a", "びゃ", True),
+    Mora("びゅ", "byu", "b", "u", "びゃ", True),
+    Mora("びょ", "byo", "b", "o", "びゃ", True),
+    Mora("ぴゃ", "pya", "p", "a", "ぴゃ", True),
+    Mora("ぴゅ", "pyu", "p", "u", "ぴゃ", True),
+    Mora("ぴょ", "pyo", "p", "o", "ぴゃ", True),
+]
+
+ALL_MORA = GOJUON + DAKUTEN + YOUON
 _BY_KANA = {m.kana: m for m in ALL_MORA}
 _BY_ROMAJI = {m.romaji: m for m in ALL_MORA}
 
@@ -111,7 +149,13 @@ def bake_bank(
     bank: dict[str, np.ndarray] = {}
     for mora in items:
         bank[mora.romaji] = synthesize_mora(
-            vp, mora.cons, mora.vowel, duration=duration, glide=glide, rng=rng
+            vp,
+            mora.cons,
+            mora.vowel,
+            duration=duration,
+            glide=glide,
+            rng=rng,
+            palatal=mora.palatal,
         )
     return bank
 
@@ -128,12 +172,27 @@ def concat_aiueo(bank: dict[str, np.ndarray], sr: int) -> np.ndarray:
 _ROMAJI_KEYS = sorted(_BY_ROMAJI.keys(), key=len, reverse=True)
 
 
+def _to_hira(text: str) -> str:
+    out: list[str] = []
+    for ch in text:
+        code = ord(ch)
+        if 0x30A1 <= code <= 0x30F6:
+            out.append(chr(code - 0x60))
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
 def parse_phrase(text: str) -> list[Mora]:
-    text = text.strip().lower().replace(" ", "")
-    # hiragana first
+    text = _to_hira(text.strip().lower().replace(" ", "").replace("　", ""))
     out: list[Mora] = []
     i = 0
     while i < len(text):
+        two = text[i : i + 2]
+        if len(two) == 2 and two in _BY_KANA:
+            out.append(_BY_KANA[two])
+            i += 2
+            continue
         ch = text[i]
         if ch in _BY_KANA:
             out.append(_BY_KANA[ch])
