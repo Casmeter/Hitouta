@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Klee+One:wght@400;600&family=Share+Tech+Mono&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="app.css?v=16" />
+  <link rel="stylesheet" href="app.css?v=17" />
 </head>
 <body>
   <div class="grain" aria-hidden="true"></div>
@@ -104,11 +104,16 @@
           <span>歌手名</span>
           <input id="singer" type="text" value="hitouta" maxlength="40" autocomplete="off" spellcheck="false" />
         </label>
+        <label class="oto-opt">
+          <input id="include-oto" type="checkbox" />
+          <span>是否生成 oto 文件</span>
+          <em>效果不一定好，可能需要去 UTAU 手动生成</em>
+        </label>
         <button type="button" class="btn tiny" id="play-aiueo" disabled>听 あいうえお</button>
         <a class="btn tiny" id="zip" href="api/bank.zip" hidden>下载样本包</a>
       </div>
     </div>
-    <p class="hint">点格子试听。下载的是 wav 样本，没有 oto，请自己丢进 UTAU 标音。歌手名会写进包里，避免和别人的库混在一起。</p>
+    <p class="hint">点格子可以试听。默认不勾选生成oto.ini文件，建议使用utau生成oto。</p>
     <div class="chart" id="chart"></div>
     <div class="mora-edit" id="mora-edit" hidden>
       <p class="mora-edit-name" id="mora-edit-name">点一个假名，单独调这个音</p>
@@ -144,6 +149,6 @@
     <p>代码由cursorAI生成</p>
   </footer>
   <audio id="player" hidden playsinline webkit-playsinline></audio>
-  <script src="app.js?v=16"></script>
+  <script src="app.js?v=17"></script>
 </body>
 </html>

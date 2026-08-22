@@ -286,9 +286,29 @@ class HitokoeApp(tk.Tk):
         tk.Entry(name_row, textvariable=self.singer_var, bg=STRIP, fg=WASHI, insertbackground=WASHI, relief="flat").pack(
             fill="x", pady=(4, 0), ipady=3
         )
-        tk.Label(name_row, text="只导出 wav，不含 oto，请自己在 UTAU 里标音", bg=PANEL, fg=MUTED, font=("Yu Gothic UI", 8)).pack(
-            anchor="w", pady=(2, 0)
-        )
+        self.include_oto_var = tk.BooleanVar(value=False)
+        oto_row = tk.Frame(name_row, bg=PANEL)
+        oto_row.pack(fill="x", pady=(6, 0))
+        tk.Checkbutton(
+            oto_row,
+            text="是否生成 oto 文件",
+            variable=self.include_oto_var,
+            bg=PANEL,
+            fg=WASHI,
+            selectcolor=STRIP,
+            activebackground=PANEL,
+            activeforeground=WASHI,
+            font=("Yu Gothic UI", 9),
+        ).pack(anchor="w")
+        tk.Label(
+            oto_row,
+            text="效果不一定好，可能需要去 UTAU 手动生成",
+            bg="#d9b56a",
+            fg="#2a1c10",
+            font=("Yu Gothic UI", 8),
+            padx=6,
+            pady=2,
+        ).pack(anchor="w", pady=(4, 0))
         acts = tk.Frame(inner, bg=PANEL)
         acts.pack(fill="x", pady=(8, 0))
         ttk.Button(acts, text="调出五十音", style="Accent.TButton", command=self.bake_from_drop).pack(side="left", padx=3)
@@ -837,7 +857,7 @@ class HitokoeApp(tk.Tk):
                 wave = depop(wave, self.sr)
             bank[mora.romaji] = wave
         out = Path(folder) / name
-        write_utau_dir(out, bank, self.sr, name=name)
+        write_utau_dir(out, bank, self.sr, name=name, include_oto=self.include_oto_var.get())
         self._set_status(f"已导出 {out}")
         messagebox.showinfo("导出完成", str(out))
 

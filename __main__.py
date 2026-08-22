@@ -27,8 +27,8 @@ def cmd_bake(args: argparse.Namespace) -> None:
     print(f"F0 ≈ {vp.f0:.1f} Hz  harmonicity {vp.harmonicity:.2f}  {vp.duration:.2f}s")
     bank = bake_bank(vp, include_dakuten=not args.plain, duration=args.duration, glide=args.glide)
     out = Path(args.out)
-    write_utau_dir(out, bank, vp.sr, include_dakuten=not args.plain, name=args.name)
-    print(f"wrote WAV pack ({len(bank)} mora, name={args.name}) → {out.resolve()}")
+    write_utau_dir(out, bank, vp.sr, include_dakuten=not args.plain, name=args.name, include_oto=args.oto)
+    print(f"wrote WAV pack ({len(bank)} mora, name={args.name}, oto={args.oto}) → {out.resolve()}")
 
 
 def cmd_say(args: argparse.Namespace) -> None:
@@ -53,6 +53,7 @@ def main() -> None:
     b.add_argument("--glide", type=float, default=0.28, help="0=稳音高（歌），1=保留原叫声滑音")
     b.add_argument("--plain", action="store_true", help="只出清音五十音，不含浊音/半浊音")
     b.add_argument("--name", default="hitouta", help="歌手名 / 声库文件夹名")
+    b.add_argument("--oto", action="store_true", help="顺便写一份粗估的 oto.ini（效果不一定好）")
     b.set_defaults(func=cmd_bake)
 
     s = sub.add_parser("say", help="用这段音色念一句假名/罗马音")

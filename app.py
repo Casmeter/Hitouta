@@ -246,7 +246,8 @@ def bank_zip():
     if not bank:
         return ("", 404)
     name = sanitize_singer_name(request.args.get("name"))
-    data = utau_zip_bytes(_ready_bank(), vp.sr, name=name)
+    include_oto = str(request.args.get("oto") or "").strip().lower() in {"1", "true", "yes", "on"}
+    data = utau_zip_bytes(_ready_bank(), vp.sr, name=name, include_oto=include_oto)
     return _audio_response(io.BytesIO(data), "application/zip", download_name=f"{name}.zip")
 
 

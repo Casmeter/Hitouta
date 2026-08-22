@@ -143,7 +143,8 @@ function bumpZip() {
   const zip = $("zip");
   if (zip.hidden) return;
   const name = encodeURIComponent(($("singer").value || "hitouta").trim() || "hitouta");
-  zip.href = apiUrl(`/api/bank.zip?name=${name}&t=${Date.now()}`);
+  const oto = $("include-oto").checked ? "1" : "0";
+  zip.href = apiUrl(`/api/bank.zip?name=${name}&oto=${oto}&t=${Date.now()}`);
 }
 
 function sendTune(extra) {
@@ -318,6 +319,7 @@ $("file").addEventListener("change", () => {
   if ($("file").files[0]) previewFile($("file").files[0]);
 });
 $("singer").addEventListener("input", bumpZip);
+$("include-oto").addEventListener("change", bumpZip);
 document.addEventListener("pointerdown", () => {
   const p = $("player");
   if (p && p.play) p.play().then(() => p.pause()).catch(() => {});

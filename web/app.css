@@ -261,6 +261,23 @@ h2 {
   font-family: inherit;
 }
 .singer-name input:focus { outline: 2px solid var(--gold); }
+.oto-opt {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--washi);
+  cursor: pointer;
+}
+.oto-opt input { accent-color: var(--gold); }
+.oto-opt em {
+  font-style: normal;
+  color: #2a1c10;
+  background: var(--gold);
+  padding: 1px 7px;
+  line-height: 1.45;
+}
 
 .chart {
   display: grid;
