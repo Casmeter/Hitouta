@@ -10,6 +10,7 @@ function apiUrl(path) {
 let chart = { gojuon: {}, dakuten: {}, youon: [] };
 let moraPitches = {};
 let selectedMora = null;
+let sourceFile = null;
 
 const YOUON_FALLBACK = [
   ["きゃ", "kya"], ["きゅ", "kyu"], ["きょ", "kyo"],
@@ -140,7 +141,9 @@ function selectMora(item) {
 
 function bumpZip() {
   const zip = $("zip");
-  if (!zip.hidden) zip.href = apiUrl(`/api/bank.zip?t=${Date.now()}`);
+  if (zip.hidden) return;
+  const name = encodeURIComponent(($("singer").value || "hitouta").trim() || "hitouta");
+  zip.href = apiUrl(`/api/bank.zip?name=${name}&t=${Date.now()}`);
 }
 
 function sendTune(extra) {
@@ -153,11 +156,91 @@ function sendTune(extra) {
 
 async function play(url) {
   const player = $("player");
-  player.src = url;
   try {
+    const res = await fetch(url);
+    if (!res.ok) {
+      $("ribbon-status").textContent =
+        res.status === 404
+          ? "这个音还没有生成。请再点「调出五十音」（拗音要新引擎，假名应约 102）"
+          : "播放失败";
+      return;
+    }
+    const blob = await res.blob();
+    if (player.src && player.src.startsWith("blob:")) URL.revokeObjectURL(player.src);
+    player.src = URL.createObjectURL(blob);
     await player.play();
   } catch (_) {
-    /* autoplay guards */
+    $("ribbon-status").textContent = "播放失败";
+  }
+}
+
+function fmtSize(n) {
+  if (n >= 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+function drawLocalWave(samples) {
+  const cv = $("local-wave");
+  cv.hidden = false;
+  const w = Math.max(160, Math.floor(($("drop").clientWidth || 320) * 2));
+  const h = 72;
+  cv.width = w;
+  cv.height = h;
+  const g = cv.getContext("2d");
+  g.fillStyle = "#140e18";
+  g.fillRect(0, 0, w, h);
+  g.strokeStyle = "#ff7540";
+  g.lineWidth = 2;
+  g.beginPath();
+  const step = Math.max(1, Math.floor(samples.length / w));
+  const mid = h / 2;
+  for (let x = 0; x < w; x++) {
+    let lo = 1;
+    let hi = -1;
+    const start = x * step;
+    for (let i = 0; i < step; i++) {
+      const v = samples[start + i] || 0;
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+    g.moveTo(x + 0.5, mid + lo * mid * 0.88);
+    g.lineTo(x + 0.5, mid + hi * mid * 0.88);
+  }
+  g.stroke();
+}
+
+async function previewFile(file) {
+  sourceFile = file;
+  $("file-name").textContent = file.name || "已选中音频";
+  $("file-meta").textContent = `${fmtSize(file.size)} · 已选中，再点「调出五十音」才会出频谱和假名`;
+  $("ribbon-status").textContent = `已选 ${file.name || "音频"}`;
+  if (file.size > 20 * 1024 * 1024) {
+    $("file-meta").textContent = `${fmtSize(file.size)} · 太大了，请剪到 20MB 以内再生成`;
+  }
+  if (file.size > 32 * 1024 * 1024 || file.size < 64) {
+    $("local-wave").hidden = true;
+    return;
+  }
+  try {
+    const raw = await file.arrayBuffer();
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) throw new Error("no audio");
+    const ac = new Ctx();
+    const buf = await ac.decodeAudioData(raw.slice(0));
+    drawLocalWave(buf.getChannelData(0));
+    if (ac.close) ac.close();
+  } catch (_) {
+    $("local-wave").hidden = true;
+  }
+}
+
+async function readJson(res) {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch (_) {
+    if (res.status === 413) throw new Error("文件太大，请换成更短的 WAV");
+    throw new Error(res.status ? `服务器 ${res.status}` : "读不了返回");
   }
 }
 
@@ -172,10 +255,10 @@ async function bake(demo) {
   fd.set("semitones", String(pitchVal()));
   if (demo) fd.set("demo", "1");
   else {
-    const file = $("file").files[0];
+    const file = sourceFile || $("file").files[0];
     if (!file) {
       btn.disabled = false;
-      $("ribbon-status").textContent = "喵？先放进一段声音";
+      $("ribbon-status").textContent = "喵？先点上面选一段声音";
       $("tape").parentElement.classList.remove("printing");
       return;
     }
@@ -183,7 +266,7 @@ async function bake(demo) {
   }
   try {
     const res = await fetch(apiUrl("/api/bake"), { method: "POST", body: fd });
-    const data = await res.json();
+    const data = await readJson(res);
     if (!res.ok) throw new Error(data.error || "失败");
     $("m-f0").textContent = `${data.voice.f0} Hz`;
     $("m-harm").textContent = data.voice.harmonicity.toFixed(2);
@@ -192,11 +275,15 @@ async function bake(demo) {
     $("spec").src = apiUrl(`/api/spectrogram.png?t=${Date.now()}`);
     $("spec").classList.add("show");
     const rev = data.rev || "未知版本";
-    $("ribbon-status").textContent = `已生成 ${rev} · ${new Date().toLocaleTimeString()} · 请重听`;
+    if (data.has_youon === false || data.count < 90) {
+      $("ribbon-status").textContent = `已生成 ${rev} · 假名 ${data.count}，拗音还没有。请更新引擎并重启后再点「调出五十音」`;
+    } else {
+      $("ribbon-status").textContent = `已生成 ${rev} · ${new Date().toLocaleTimeString()} · 请重听`;
+    }
     $("play-aiueo").disabled = false;
     $("say").disabled = false;
     $("zip").hidden = false;
-    $("zip").href = apiUrl(`/api/bank.zip?t=${Date.now()}`);
+    bumpZip();
     moraPitches = {};
     selectedMora = null;
     $("mora-edit").hidden = true;
@@ -212,7 +299,6 @@ async function bake(demo) {
   }
 }
 
-$("drop").addEventListener("click", () => $("file").click());
 $("drop").addEventListener("dragover", (e) => {
   e.preventDefault();
   $("drop").classList.add("over");
@@ -221,14 +307,21 @@ $("drop").addEventListener("dragleave", () => $("drop").classList.remove("over")
 $("drop").addEventListener("drop", (e) => {
   e.preventDefault();
   $("drop").classList.remove("over");
-  if (e.dataTransfer.files[0]) {
+  const file = e.dataTransfer.files[0];
+  if (!file) return;
+  try {
     $("file").files = e.dataTransfer.files;
-    $("file-name").textContent = e.dataTransfer.files[0].name;
-  }
+  } catch (_) {}
+  previewFile(file);
 });
 $("file").addEventListener("change", () => {
-  if ($("file").files[0]) $("file-name").textContent = $("file").files[0].name;
+  if ($("file").files[0]) previewFile($("file").files[0]);
 });
+$("singer").addEventListener("input", bumpZip);
+document.addEventListener("pointerdown", () => {
+  const p = $("player");
+  if (p && p.play) p.play().then(() => p.pause()).catch(() => {});
+}, { once: true });
 $("glide").addEventListener("input", syncDials);
 $("dur").addEventListener("input", syncDials);
 $("pitch").addEventListener("input", () => {
@@ -285,6 +378,12 @@ $("say").addEventListener("click", async () => {
 });
 
 syncDials();
+if (/iP(hone|ad|od)/.test(navigator.userAgent)) {
+  $("file").accept = ".wav,.mp3,.m4a,.aac,.caf,.ogg,.flac,audio/wav,audio/mpeg,audio/mp4";
+}
+if (/MicroMessenger|QQ\//.test(navigator.userAgent)) {
+  $("ribbon-status").textContent = "微信/QQ 内选文件经常失败，请用 Safari 或 Chrome 打开";
+}
 fetch(apiUrl("/api/chart"))
   .then((r) => r.json())
   .then((data) => {

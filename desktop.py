@@ -21,7 +21,7 @@ from engine.demo import make_demo_meow
 from engine.edit import PURE_VOWELS, MoraEdit, apply_edit, resample_to, to_mono
 from engine.kana import ALL_MORA, DAKUTEN, GOJUON, YOUON, Mora, bake_bank
 from engine.synth import ENGINE_REV, depop
-from engine.utau import write_utau_dir
+from engine.utau import sanitize_singer_name, write_utau_dir
 
 NIGHT = "#22182c"
 STRIP = "#140e18"
@@ -279,11 +279,21 @@ class HitokoeApp(tk.Tk):
             anchor="w",
         )
         help_btn.pack(fill="x", pady=(4, 0))
+        name_row = tk.Frame(inner, bg=PANEL)
+        name_row.pack(fill="x", pady=(8, 0))
+        tk.Label(name_row, text="歌手名（声库名）", bg=PANEL, fg=GOLD, font=("Yu Gothic UI", 9)).pack(anchor="w")
+        self.singer_var = tk.StringVar(value="hitouta")
+        tk.Entry(name_row, textvariable=self.singer_var, bg=STRIP, fg=WASHI, insertbackground=WASHI, relief="flat").pack(
+            fill="x", pady=(4, 0), ipady=3
+        )
+        tk.Label(name_row, text="只导出 wav，不含 oto，请自己在 UTAU 里标音", bg=PANEL, fg=MUTED, font=("Yu Gothic UI", 8)).pack(
+            anchor="w", pady=(2, 0)
+        )
         acts = tk.Frame(inner, bg=PANEL)
         acts.pack(fill="x", pady=(8, 0))
         ttk.Button(acts, text="调出五十音", style="Accent.TButton", command=self.bake_from_drop).pack(side="left", padx=3)
         ttk.Button(acts, text="用示例喵叫生成", command=self.bake_demo).pack(side="left", padx=3)
-        ttk.Button(acts, text="导出 UTAU 声库", command=self.export_utau).pack(side="left", padx=3)
+        ttk.Button(acts, text="导出样本包", command=self.export_utau).pack(side="left", padx=3)
 
         self.status = ttk.Label(self, style="Gold.TLabel")
         self.status.pack(fill="x", padx=22)
@@ -807,7 +817,8 @@ class HitokoeApp(tk.Tk):
         if not self.originals:
             messagebox.showinfo("还没有声库", "先把声音放进来，再调出五十音。")
             return
-        folder = filedialog.askdirectory(title="选择导出文件夹（会写入 hitouta 子目录）")
+        name = sanitize_singer_name(self.singer_var.get())
+        folder = filedialog.askdirectory(title=f"选择导出文件夹（会写入 {name} 子目录）")
         if not folder:
             return
         bank = {}
@@ -825,8 +836,8 @@ class HitokoeApp(tk.Tk):
             if self.depop_var.get():
                 wave = depop(wave, self.sr)
             bank[mora.romaji] = wave
-        out = Path(folder) / "hitouta"
-        write_utau_dir(out, bank, self.sr)
+        out = Path(folder) / name
+        write_utau_dir(out, bank, self.sr, name=name)
         self._set_status(f"已导出 {out}")
         messagebox.showinfo("导出完成", str(out))
 

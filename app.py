@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 from flask import Flask, jsonify, request, send_file, send_from_directory
+from werkzeug.exceptions import RequestEntityTooLarge
 
 from engine.analyze import analyze_source, spectrogram_image
 from engine.demo import make_demo_meow
@@ -15,12 +16,13 @@ from engine.formants import VOWELS, vowel_formants
 from engine.kana import DAKUTEN, GOJUON, YOUON, bake_bank, concat_aiueo, render_phrase
 from engine.synth import ENGINE_REV, depop
 from engine.edit import pitch_shift
-from engine.utau import utau_zip_bytes
+from engine.utau import sanitize_singer_name, utau_zip_bytes
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 
 app = Flask(__name__, static_folder=str(WEB), static_url_path="")
+app.config["MAX_CONTENT_LENGTH"] = 32 * 1024 * 1024
 
 
 class _HitoutaPrefix:
@@ -133,6 +135,11 @@ def _bake_from_audio(audio: np.ndarray, sr: int, glide: float, duration: float) 
     return _vp_info(vp)
 
 
+@app.errorhandler(RequestEntityTooLarge)
+def _too_large(_err):
+    return jsonify({"error": "文件太大，请剪到 20MB 以内"}), 413
+
+
 @app.get("/")
 def index():
     return send_from_directory(WEB, "index.html")
@@ -162,9 +169,21 @@ def bake():
         if not f:
             return jsonify({"error": "没有音频"}), 400
         data = f.read()
-        audio, sr = sf.read(io.BytesIO(data), always_2d=False)
+        if not data:
+            return jsonify({"error": "文件是空的，请换一段 WAV"}), 400
+        try:
+            audio, sr = sf.read(io.BytesIO(data), always_2d=False)
+        except Exception:
+            return jsonify({
+                "error": "读不了这个音频。请用 WAV / FLAC / OGG / MP3；手机备忘录请先导出成 WAV。",
+            }), 400
         audio = np.asarray(audio, dtype=np.float64)
-    info = _bake_from_audio(audio, sr, glide=glide, duration=duration)
+        if audio.size < 64:
+            return jsonify({"error": "音频太短，请换成 0.4 秒以上"}), 400
+    try:
+        info = _bake_from_audio(audio, sr, glide=glide, duration=duration)
+    except Exception:
+        return jsonify({"error": "这段声音处理失败，请换一段更短、更干净的 WAV"}), 400
     STATE["semitones"] = float(request.form.get("semitones", 0.0))
     STATE["mora_pitch"] = {}
     return jsonify({
@@ -172,6 +191,7 @@ def bake():
         "voice": info,
         "count": len(STATE["bank"]),
         "rev": ENGINE_REV,
+        "has_youon": "sha" in (STATE["bank"] or {}),
     })
 
 
@@ -225,8 +245,9 @@ def bank_zip():
     bank, vp = STATE["bank"], STATE["vp"]
     if not bank:
         return ("", 404)
-    data = utau_zip_bytes(_ready_bank(), vp.sr, folder="hitouta")
-    return _audio_response(io.BytesIO(data), "application/zip", download_name="hitouta-utau.zip")
+    name = sanitize_singer_name(request.args.get("name"))
+    data = utau_zip_bytes(_ready_bank(), vp.sr, name=name)
+    return _audio_response(io.BytesIO(data), "application/zip", download_name=f"{name}.zip")
 
 
 @app.post("/api/tune")
